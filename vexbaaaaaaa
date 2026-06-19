@@ -1,0 +1,798 @@
+-- ⚡ Vexba Hub v2 | Obsidian UI
+
+local repo = "https://raw.githubusercontent.com/deividcomsono/Obsidian/main/"
+local Library = loadstring(game:HttpGet(repo .. "Library.lua"))()
+local ThemeManager = loadstring(game:HttpGet(repo .. "addons/ThemeManager.lua"))()
+local SaveManager = loadstring(game:HttpGet(repo .. "addons/SaveManager.lua"))()
+
+local Options = Library.Options
+local Toggles = Library.Toggles
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+local UserInputService = game:GetService("UserInputService")
+local StarterGui = game:GetService("StarterGui")
+
+local player = Players.LocalPlayer
+local camera = workspace.CurrentCamera
+
+-- ========================
+-- 🛡️ ANTI LOGIC
+-- ========================
+local AntiBlind, AntiMyopic, AutoFixCam = false, false, false
+local AntiJail, AntiFreeze, AntiGlitch, AntiFog = false, false, false, false
+local AntiMorph = false
+
+local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
+local OriginalFogDensity = atmosphere and atmosphere.Density or 0.3
+local lastSafePosition = nil
+local originalAssets = {}
+
+local function fixPlayerState()
+    pcall(function()
+        StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, true)
+        StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.All, true)
+    end)
+    local cam = workspace.CurrentCamera
+    if player.Character and player.Character:FindFirstChild("Humanoid") then
+        cam.CameraType = Enum.CameraType.Custom
+        cam.CameraSubject = player.Character.Humanoid
+        cam.FieldOfView = 70
+    end
+end
+
+local function canCollideObj(obj)
+    if not obj then return end
+    for _, part in ipairs(obj:GetDescendants()) do
+        if part:IsA("BasePart") then part.CanCollide = false end
+    end
+end
+
+local function forceReset()
+    if player.Character then
+        local hum = player.Character:FindFirstChildOfClass("Humanoid")
+        if hum then hum.Health = 0 end
+        player.Character:BreakJoints()
+    end
+end
+
+RunService.RenderStepped:Connect(function()
+    local char = player.Character
+    if not char then return end
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    local hum = char:FindFirstChildOfClass("Humanoid")
+
+    if AntiMorph and hum and hum.Health > 0 then
+        local name = char.Name
+        local isSafeName = (name == player.Name or name == "Enlightened" or name == "Void" or name == "Ghost" or name == "Loading...")
+        if not isSafeName then forceReset() end
+    end
+
+    if hrp then
+        if AntiGlitch and lastSafePosition then
+            if (hrp.Position - lastSafePosition).Magnitude > 1000 then
+                hrp.Velocity = Vector3.zero
+                hrp.CFrame = CFrame.new(lastSafePosition)
+            end
+        end
+        if hrp.Position.Y > -50 and hrp.Position.Y < 5000 then
+            lastSafePosition = hrp.Position
+        end
+    end
+
+    if AntiBlind then
+        local b = player.PlayerGui:FindFirstChild("Blind")
+        if b then
+            b.Enabled = false
+            for _, v in ipairs(b:GetDescendants()) do
+                if v:IsA("Frame") or v:IsA("ImageLabel") then v.Visible = false end
+            end
+        end
+    end
+
+    if AntiMyopic then
+        local blur = Lighting:FindFirstChildOfClass("BlurEffect")
+        if blur then blur.Enabled = false blur.Size = 0 end
+    end
+
+    if AutoFixCam then
+        local cam = workspace.CurrentCamera
+        if cam.CameraType ~= Enum.CameraType.Custom then
+            cam.CameraType = Enum.CameraType.Custom
+        end
+    end
+
+    if AntiFog and atmosphere then atmosphere.Density = 0.4 end
+end)
+
+player.CharacterAdded:Connect(function(char)
+    originalAssets = {}
+    task.wait(1)
+    for _, v in ipairs(char:GetChildren()) do originalAssets[v.Name] = true end
+    if AutoFixCam then task.wait(0.5) fixPlayerState() end
+    char.ChildAdded:Connect(function(inst)
+        if inst.Name == "Hielo" and AntiFreeze then forceReset()
+        elseif inst.Name == "Jail" and AntiJail then task.wait(0.1) canCollideObj(inst) end
+        if AntiMorph then
+            local isNewAsset = not originalAssets[inst.Name]
+            local isMorphType = inst:IsA("Accessory") or inst:IsA("Model") or inst:IsA("Folder") or inst:IsA("CharacterMesh")
+            if isNewAsset and isMorphType then
+                if inst.Name ~= "HumanoidRootPart" and inst.Name ~= "Humanoid" and inst.Name ~= "Jail" then
+                    forceReset()
+                end
+            end
+        end
+    end)
+end)
+
+-- ========================
+-- 🪟 WINDOW
+-- ========================
+local Window = Library:CreateWindow({
+    Title = "Vexba Hub v2",
+    Footer = "v2 • discord.gg/3TrJgY6YUw",
+    Icon = "zap",
+    Center = true,
+    AutoShow = true,
+    NotifySide = "Right",
+    ShowCustomCursor = true,
+})
+
+local Tabs = {
+    Main        = Window:AddTab("Main", "terminal"),
+    LocalPlayer = Window:AddTab("Local Player", "user"),
+    Anti        = Window:AddTab("Anti", "shield"),
+    ["UI Settings"] = Window:AddTab("UI Settings", "settings"),
+}
+
+-- ========================
+-- 🎨 COLOR MAP
+-- ========================
+local colorMap = {
+    ["White"]="White", ["Black"]="Black", ["Red"]="Bright red",
+    ["Orange"]="Bright orange", ["Yellow"]="Bright yellow", ["Green"]="Bright green",
+    ["Blue"]="Bright blue", ["Purple"]="Bright violet", ["Pink"]="Hot pink",
+    ["Brown"]="Reddish brown", ["Gray"]="Medium stone grey", ["Cyan"]="Cyan",
+    ["Lime"]="Lime green", ["Peach"]="Light orange", ["Dark Blue"]="Navy blue",
+}
+local colorValues = {
+    "White","Black","Red","Orange","Yellow","Green",
+    "Blue","Purple","Pink","Brown","Gray","Cyan","Lime","Peach","Dark Blue"
+}
+local materialValues = {
+    "plastic","grass","smooth","neon","toxic","granite","snow",
+    "tiles","bricks","planks","anchor","ice","sand","glass","wood",
+    "stone","pebble","marble","steel","metal","asphalt","concrete",
+    "pavement","collide"
+}
+
+local function resolveColor(name)
+    local ok, col = pcall(function() return BrickColor.new(colorMap[name] or "White").Color end)
+    return ok and col or BrickColor.new("White").Color
+end
+
+-- ========================
+-- 🔧 BRICK HELPERS
+-- ========================
+local function hideBrick(Brick)
+    Brick.Transparency = 1
+    Brick.CanCollide = false
+    Brick.Anchored = true
+    pcall(function() Brick.Massless = true end)
+    for _, d in ipairs(Brick:GetDescendants()) do
+        if d:IsA("Decal") or d:IsA("Texture") then
+            pcall(function() d.Transparency = 1 end)
+        end
+    end
+end
+
+local function showBrick(Brick)
+    Brick.Transparency = 0
+    pcall(function() Brick.Massless = false end)
+    for _, d in ipairs(Brick:GetDescendants()) do
+        if d:IsA("Decal") or d:IsA("Texture") then
+            pcall(function() d.Transparency = 0 end)
+        end
+    end
+end
+
+local function getBrick()
+    local Brick = ReplicatedStorage:FindFirstChild("Brick")
+    if not Brick then Library:Notify({ Title = "Error!", Content = "Brick not found in ReplicatedStorage!", Duration = 3 }) end
+    return Brick
+end
+
+local function getPaintTool()
+    local char = player.Character
+    local t = player.Backpack:FindFirstChild("Paint") or (char and char:FindFirstChild("Paint"))
+    if not t then Library:Notify({ Title = "Error!", Content = "Paint tool not found!", Duration = 3 }) end
+    return t
+end
+
+local function getPaintEvent(tool)
+    local e = tool:FindFirstChild("Event") or tool:FindFirstChildWhichIsA("RemoteEvent", true)
+    if not e then Library:Notify({ Title = "Error!", Content = "RemoteEvent not found!", Duration = 3 }) end
+    return e
+end
+
+-- ========================
+-- 🧊 FREEZE / UNFREEZE PLAYER
+-- saves original pos, lifts up 20, locks in air, then lands back
+-- ========================
+local frozenCFrame   = nil
+local groundCFrame   = nil  -- ✅ original ground position to return to
+local freezeConnection = nil
+
+local function freezePlayer()
+    local char = player.Character if not char then return end
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hrp or not hum then return end
+    groundCFrame = hrp.CFrame                                        -- ✅ save ground pos
+    frozenCFrame = hrp.CFrame * CFrame.new(0, 20, 0)                -- ✅ lift 20 studs up
+    hrp.CFrame   = frozenCFrame
+    hum.WalkSpeed = 0
+    hum.JumpPower = 0
+    freezeConnection = RunService.Heartbeat:Connect(function()
+        if frozenCFrame and hrp and hrp.Parent then
+            hrp.CFrame = frozenCFrame
+        end
+    end)
+end
+
+local function unfreezePlayer()
+    if freezeConnection then freezeConnection:Disconnect() freezeConnection = nil end
+    local char = player.Character if not char then return end
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if hrp and groundCFrame then
+        hrp.CFrame = groundCFrame                                    -- ✅ return to ground
+    end
+    frozenCFrame = nil
+    groundCFrame = nil
+    if hum then
+        hum.WalkSpeed = Options and Options.WalkSpeed and Options.WalkSpeed.Value or 16
+        hum.JumpPower = Options and Options.JumpPower and Options.JumpPower.Value or 50
+    end
+end
+
+local allFaces = {
+    Enum.NormalId.Top, Enum.NormalId.Bottom,
+    Enum.NormalId.Front, Enum.NormalId.Back,
+    Enum.NormalId.Left, Enum.NormalId.Right,
+}
+
+local sideNames = { "Top", "Bottom", "Front", "Back", "Left", "Right" }
+local sideToFace = {
+    Top    = Enum.NormalId.Top,    Bottom = Enum.NormalId.Bottom,
+    Front  = Enum.NormalId.Front,  Back   = Enum.NormalId.Back,
+    Left   = Enum.NormalId.Left,   Right  = Enum.NormalId.Right,
+}
+
+-- ========================
+-- 🔤 RICH TEXT BYPASS
+-- ========================
+local function rtbyp(txt)
+    local letters = "abcdefghijklmnopqrstuvwxyz"
+    local result = ""
+    for index = 1, #txt do
+        local ran  = math.random(1, #letters)
+        local ran2 = math.random(1, #letters)
+        local cg   = letters:sub(ran, ran)
+        if math.random(1, 2) > 1 then cg = cg .. letters:sub(ran2, ran2) end
+        if cg == "i" or cg == "b" or cg == "u" or cg == "s" then cg = cg .. letters:sub(ran2, ran2) end
+        result = result .. "<" .. cg .. ">" .. txt:sub(index, index) .. "</" .. cg .. ">"
+    end
+    return result
+end
+
+-- ========================
+-- 🏠 MAIN TAB
+-- ========================
+local MainLeft  = Tabs.Main:AddLeftGroupbox("Build Tools")
+local MainRight = Tabs.Main:AddRightGroupbox("Settings")
+
+local paintColor     = BrickColor.new("White").Color
+local customMaterial = "plastic"
+
+MainRight:AddDropdown("PaintColor", {
+    Text = "Paint Color", Tooltip = "Color to paint all 6 sides",
+    Default = "White", Values = colorValues,
+    Callback = function(v) paintColor = resolveColor(v) end,
+})
+
+MainRight:AddDropdown("PaintMaterial", {
+    Text = "Material", Tooltip = "Material for paint",
+    Default = "plastic", Values = materialValues,
+    Callback = function(v) customMaterial = v end,
+})
+
+local sideSettings = {}
+for _, s in ipairs(sideNames) do
+    sideSettings[s] = { text = "", color = BrickColor.new("White").Color }
+end
+
+MainRight:AddLabel("── Spray Text Per Side ──")
+
+for _, s in ipairs(sideNames) do
+    MainRight:AddInput("SprayText_" .. s, {
+        Text = s .. " Text",
+        Tooltip = "Text to spray on the " .. s .. " face",
+        Placeholder = s .. " side...",
+        Default = "",
+        Callback = function(v) sideSettings[s].text = v end,
+    })
+    MainRight:AddDropdown("SprayColor_" .. s, {
+        Text = s .. " Color",
+        Default = "White", Values = colorValues,
+        Callback = function(v) sideSettings[s].color = resolveColor(v) end,
+    })
+end
+
+-- ========================
+-- ANCHOR
+-- ========================
+MainLeft:AddButton({
+    Text = "Anchor Brick", Tooltip = "Anchors the brick",
+    Func = function()
+        local char = player.Character or player.CharacterAdded:Wait()
+        local humanoid = char:FindFirstChildOfClass("Humanoid")
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        if not hrp then return end
+        local Brick = getBrick() if not Brick then return end
+        local PaintTool = getPaintTool() if not PaintTool then return end
+        local Event = getPaintEvent(PaintTool) if not Event then return end
+
+        freezePlayer()
+        Brick.Parent = workspace
+        hideBrick(Brick)
+        Brick.CFrame = CFrame.new(hrp.Position + Vector3.new(0, 50, 0))
+        task.wait(0.3)
+        humanoid:EquipTool(PaintTool)
+        task.wait(0.5)
+        Event:FireServer(Brick, Enum.NormalId.Top, hrp.Position, "both 🤝", paintColor, "anchor", "")
+        task.wait(0.3)
+        humanoid:UnequipTools()
+        showBrick(Brick)
+        Brick.Anchored = false
+        Brick.Parent = ReplicatedStorage
+        task.wait(0.1)
+        if char:FindFirstChild("Paint") then char:FindFirstChild("Paint").Parent = player.Backpack end
+        unfreezePlayer()
+        Library:Notify({ Title = "Anchored! ⚓", Content = "Brick anchored!", Duration = 3 })
+    end,
+})
+
+-- ========================
+-- DELETE
+-- ========================
+MainLeft:AddButton({
+    Text = "Break Bkit", Tooltip = "Breaks the brick!",
+    Func = function()
+        local char = player.Character or player.CharacterAdded:Wait()
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        if not hrp then return end
+        local DeleteTool = player.Backpack:FindFirstChild("Delete") or char:FindFirstChild("Delete")
+        if not DeleteTool then Library:Notify({ Title = "Error!", Content = "Delete tool not found!", Duration = 3 }) return end
+        local Brick = getBrick() if not Brick then return end
+        local Event = DeleteTool:FindFirstChildWhichIsA("RemoteEvent", true)
+        if not Event then Library:Notify({ Title = "Error!", Content = "RemoteEvent not found!", Duration = 3 }) return end
+
+        freezePlayer()
+        Brick.Parent = workspace
+        hideBrick(Brick)
+        Brick.CFrame = CFrame.new(hrp.Position + Vector3.new(0, 50, 0))
+        task.wait(0.3)
+        for i = 1, 5 do Event:FireServer(Brick, Brick.Position) task.wait(0.15) end
+        showBrick(Brick)
+        Brick.Anchored = false
+        Brick.Parent = ReplicatedStorage
+        unfreezePlayer()
+        Library:Notify({ Title = "Done! 💥", Content = "Bkit broken!", Duration = 3 })
+    end,
+})
+
+-- ========================
+-- PAINT
+-- ========================
+MainLeft:AddButton({
+    Text = "Paint Brick", Tooltip = "Paints all 6 sides",
+    Func = function()
+        local char = player.Character or player.CharacterAdded:Wait()
+        local humanoid = char:FindFirstChildOfClass("Humanoid")
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        if not hrp then return end
+        local PaintTool = getPaintTool() if not PaintTool then return end
+        local Brick = getBrick() if not Brick then return end
+        local Event = getPaintEvent(PaintTool) if not Event then return end
+
+        Library:Notify({ Title = "Painting...", Content = "Painting all 6 sides!", Duration = 8 })
+        freezePlayer()
+        Brick.Parent = workspace
+        hideBrick(Brick)
+        Brick.CFrame = CFrame.new(hrp.Position + Vector3.new(0, 50, 0))
+        task.wait(0.3)
+        humanoid:EquipTool(PaintTool)
+        task.wait(0.5)
+
+        for _, face in ipairs(allFaces) do
+            Event:FireServer(Brick, face, hrp.Position, "both 🤝", paintColor, customMaterial, "")
+            task.wait(0.3)
+        end
+
+        humanoid:UnequipTools()
+        showBrick(Brick)
+        Brick.Anchored = false
+        Brick.Parent = ReplicatedStorage
+        task.wait(0.15)
+        if char:FindFirstChild("Paint") then char:FindFirstChild("Paint").Parent = player.Backpack end
+        unfreezePlayer()
+        Library:Notify({ Title = "Painted! 🎨", Content = "All 6 sides done!", Duration = 3 })
+    end,
+})
+
+-- ========================
+-- SPRAY ALL SIDES
+-- ========================
+MainLeft:AddButton({
+    Text = "Spray All Sides", Tooltip = "Each face gets its own text and color (auto bypassed)",
+    Func = function()
+        local char = player.Character or player.CharacterAdded:Wait()
+        local humanoid = char:FindFirstChildOfClass("Humanoid")
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        if not hrp then return end
+        local PaintTool = getPaintTool() if not PaintTool then return end
+        local Brick = getBrick() if not Brick then return end
+        local Event = getPaintEvent(PaintTool) if not Event then return end
+
+        local hasAny = false
+        for _, s in ipairs(sideNames) do
+            if sideSettings[s].text ~= "" then hasAny = true break end
+        end
+        if not hasAny then
+            Library:Notify({ Title = "No Text!", Content = "Fill in at least one side in Settings!", Duration = 3 })
+            return
+        end
+
+        Library:Notify({ Title = "Spraying...", Content = "Spraying each side!", Duration = 12 })
+        freezePlayer()
+        Brick.Parent = workspace
+        hideBrick(Brick)
+        Brick.CFrame = CFrame.new(hrp.Position + Vector3.new(0, 50, 0))
+        task.wait(0.3)
+        humanoid:EquipTool(PaintTool)
+        task.wait(0.5)
+
+        for _, s in ipairs(sideNames) do
+            local ss = sideSettings[s]
+            if ss.text ~= "" then
+                Event:FireServer(Brick, sideToFace[s], hrp.Position, "both 🤝", ss.color, "spray", rtbyp(ss.text))
+                task.wait(0.35)
+            end
+        end
+
+        humanoid:UnequipTools()
+        showBrick(Brick)
+        Brick.Anchored = false
+        Brick.Parent = ReplicatedStorage
+        task.wait(0.15)
+        if char:FindFirstChild("Paint") then char:FindFirstChild("Paint").Parent = player.Backpack end
+        unfreezePlayer()
+        Library:Notify({ Title = "Sprayed! 🎨", Content = "All sides done!", Duration = 3 })
+    end,
+})
+
+-- ========================
+-- SPRAY SAME ALL SIDES
+-- ========================
+MainLeft:AddButton({
+    Text = "Spray Same All Sides", Tooltip = "Sprays Top text/color on every face (auto bypassed)",
+    Func = function()
+        local topText  = sideSettings["Top"].text
+        local topColor = sideSettings["Top"].color
+        if topText == "" then
+            Library:Notify({ Title = "No Text!", Content = "Set Top side text in Settings!", Duration = 3 })
+            return
+        end
+        local char = player.Character or player.CharacterAdded:Wait()
+        local humanoid = char:FindFirstChildOfClass("Humanoid")
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        if not hrp then return end
+        local PaintTool = getPaintTool() if not PaintTool then return end
+        local Brick = getBrick() if not Brick then return end
+        local Event = getPaintEvent(PaintTool) if not Event then return end
+
+        local bypassed = rtbyp(topText)
+
+        Library:Notify({ Title = "Spraying...", Content = "'" .. topText .. "' on all 6 sides!", Duration = 10 })
+        freezePlayer()
+        Brick.Parent = workspace
+        hideBrick(Brick)
+        Brick.CFrame = CFrame.new(hrp.Position + Vector3.new(0, 50, 0))
+        task.wait(0.3)
+        humanoid:EquipTool(PaintTool)
+        task.wait(0.5)
+
+        for _, face in ipairs(allFaces) do
+            Event:FireServer(Brick, face, hrp.Position, "both 🤝", topColor, "spray", bypassed)
+            task.wait(0.35)
+        end
+
+        humanoid:UnequipTools()
+        showBrick(Brick)
+        Brick.Anchored = false
+        Brick.Parent = ReplicatedStorage
+        task.wait(0.15)
+        if char:FindFirstChild("Paint") then char:FindFirstChild("Paint").Parent = player.Backpack end
+        unfreezePlayer()
+        Library:Notify({ Title = "Sprayed! 🎨", Content = "Done!", Duration = 3 })
+    end,
+})
+
+-- ========================
+-- 👤 LOCAL PLAYER TAB
+-- ========================
+local LPLeft  = Tabs.LocalPlayer:AddLeftGroupbox("Movement")
+local LPRight = Tabs.LocalPlayer:AddRightGroupbox("Fly")
+
+LPLeft:AddSlider("WalkSpeed", {
+    Text = "Walk Speed", Tooltip = "Set your walk speed",
+    Default = 16, Min = 1, Max = 500, Rounding = 0,
+    Callback = function(value)
+        local char = player.Character if not char then return end
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if hum then hum.WalkSpeed = value end
+    end,
+})
+
+LPLeft:AddSlider("JumpPower", {
+    Text = "Jump Power", Tooltip = "Set your jump power",
+    Default = 50, Min = 1, Max = 500, Rounding = 0,
+    Callback = function(value)
+        local char = player.Character if not char then return end
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if hum then hum.JumpPower = value end
+    end,
+})
+
+LPLeft:AddButton({
+    Text = "Reset Stats", Tooltip = "Reset speed and jump to default",
+    Func = function()
+        local char = player.Character if not char then return end
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if hum then hum.WalkSpeed = 16 hum.JumpPower = 50 end
+        Options.WalkSpeed:SetValue(16)
+        Options.JumpPower:SetValue(50)
+        Library:Notify({ Title = "Reset ✅", Content = "Stats reset!", Duration = 3 })
+    end,
+})
+
+local ESPBox = Tabs.LocalPlayer:AddLeftGroupbox("ESP")
+local espEnabled = false
+local espHighlights = {}
+
+local function clearESP()
+    for _, h in pairs(espHighlights) do pcall(function() h:Destroy() end) end
+    espHighlights = {}
+end
+
+local function updateESP()
+    clearESP()
+    if not espEnabled then return end
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= player and p.Character then
+            local hl = Instance.new("Highlight")
+            hl.Adornee = p.Character
+            hl.FillColor = Color3.fromRGB(255, 50, 50)
+            hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+            hl.FillTransparency = 0.5
+            hl.OutlineTransparency = 0
+            hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+            hl.Parent = p.Character
+            espHighlights[p.Name] = hl
+            p.CharacterRemoving:Connect(function()
+                if espHighlights[p.Name] then espHighlights[p.Name]:Destroy() espHighlights[p.Name] = nil end
+            end)
+        end
+    end
+end
+
+ESPBox:AddToggle("ESPToggle", {
+    Text = "ESP", Tooltip = "See all players through walls",
+    Default = false,
+    Callback = function(value)
+        espEnabled = value
+        if value then
+            updateESP()
+            Players.PlayerAdded:Connect(function(p)
+                if not espEnabled then return end
+                p.CharacterAdded:Connect(function() task.wait(1) updateESP() end)
+            end)
+            Library:Notify({ Title = "ESP ON 🔭", Content = "Players highlighted!", Duration = 3 })
+        else
+            clearESP()
+            Library:Notify({ Title = "ESP OFF", Content = "ESP disabled!", Duration = 3 })
+        end
+    end,
+})
+
+-- ========================
+-- ✈️ FLY
+-- ========================
+local flyEnabled    = false
+local flySpeed      = 50
+local flyConnection = nil
+local flyForce      = nil
+local flyAlign      = nil
+local flyAttach0    = nil
+local flyAttach1    = nil
+
+local function stopFly()
+    flyEnabled = false
+    if flyConnection then flyConnection:Disconnect() flyConnection = nil end
+    if flyForce   then flyForce:Destroy()   flyForce   = nil end
+    if flyAlign   then flyAlign:Destroy()   flyAlign   = nil end
+    if flyAttach0 then flyAttach0:Destroy() flyAttach0 = nil end
+    if flyAttach1 then flyAttach1:Destroy() flyAttach1 = nil end
+    local char = player.Character if not char then return end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if hum then
+        hum.PlatformStand = false
+        hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+    end
+end
+
+local function startFly()
+    local char = player.Character or player.CharacterAdded:Wait()
+    local hum  = char:FindFirstChildOfClass("Humanoid")
+    local hrp  = char:FindFirstChild("HumanoidRootPart")
+    if not hrp or not hum then return end
+
+    flyEnabled = true
+
+    flyAttach0 = Instance.new("Attachment")
+    flyAttach0.Parent = hrp
+
+    flyAttach1 = Instance.new("Attachment")
+    flyAttach1.Parent = workspace.Terrain
+
+    flyForce = Instance.new("VectorForce")
+    flyForce.Attachment0 = flyAttach0
+    flyForce.RelativeTo = Enum.ActuatorRelativeTo.World
+    flyForce.Force = Vector3.new(0, 0, 0)
+    flyForce.Parent = hrp
+
+    flyAlign = Instance.new("AlignOrientation")
+    flyAlign.Attachment0 = flyAttach0
+    flyAlign.Attachment1 = flyAttach1
+    flyAlign.RigidityEnabled = false
+    flyAlign.MaxTorque = 1e6
+    flyAlign.Responsiveness = 50
+    flyAlign.Parent = hrp
+
+    local GRAVITY = workspace.Gravity
+    local mass = 0
+    for _, part in ipairs(char:GetDescendants()) do
+        if part:IsA("BasePart") then mass += part.AssemblyMass end
+    end
+    local gravForce = GRAVITY * mass
+    local currentVel = Vector3.new(0, 0, 0)
+
+    flyConnection = RunService.Heartbeat:Connect(function(dt)
+        if not flyEnabled then return end
+        local c = player.Character if not c then return end
+        local h    = c:FindFirstChild("HumanoidRootPart")
+        local hum2 = c:FindFirstChildOfClass("Humanoid")
+        if not h or not hum2 then return end
+
+        local camCF   = camera.CFrame
+        local moveDir = Vector3.new(0, 0, 0)
+
+        if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveDir += camCF.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveDir -= camCF.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveDir -= camCF.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveDir += camCF.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.Space)     then moveDir += Vector3.new(0, 1, 0) end
+        if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then moveDir -= Vector3.new(0, 1, 0) end
+
+        if not UserInputService:IsKeyDown(Enum.KeyCode.Space)
+        and not UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then
+            moveDir = Vector3.new(moveDir.X, 0, moveDir.Z)
+        end
+
+        if moveDir.Magnitude > 0 then moveDir = moveDir.Unit end
+        currentVel = currentVel:Lerp(moveDir * flySpeed, math.min(dt * 10, 1))
+
+        flyForce.Force = Vector3.new(
+            currentVel.X * mass * 10,
+            currentVel.Y * mass * 10 + gravForce,
+            currentVel.Z * mass * 10
+        )
+
+        hum2:ChangeState(Enum.HumanoidStateType.Physics)
+        flyAttach1.CFrame = CFrame.new(h.Position)
+            * CFrame.Angles(0, math.atan2(-camCF.LookVector.X, -camCF.LookVector.Z), 0)
+    end)
+end
+
+LPRight:AddSlider("FlySpeed", {
+    Text = "Fly Speed", Tooltip = "Set your fly speed",
+    Default = 50, Min = 10, Max = 300, Rounding = 0,
+    Callback = function(value) flySpeed = value end,
+})
+
+LPRight:AddToggle("FlyToggle", {
+    Text = "Fly", Tooltip = "WASD=move • Space=up • Shift=down",
+    Default = false,
+    Callback = function(value)
+        if value then
+            startFly()
+            Library:Notify({ Title = "Fly ON ✈️", Content = "WASD=move, Space=up, Shift=down!", Duration = 4 })
+        else
+            stopFly()
+            Library:Notify({ Title = "Fly OFF", Content = "Fly disabled!", Duration = 3 })
+        end
+    end,
+})
+
+player.CharacterAdded:Connect(function()
+    if flyEnabled then task.wait(1) startFly() end
+end)
+
+-- ========================
+-- 🛡️ ANTI TAB
+-- ========================
+local AntiLeft  = Tabs.Anti:AddLeftGroupbox("Character Protection")
+local AntiRight = Tabs.Anti:AddRightGroupbox("Atmosphere & Visuals")
+
+AntiLeft:AddToggle("AntiMorph", { Text = "Anti-Morph", Tooltip = "Resets if name or accessories change", Default = false, Callback = function(v) AntiMorph = v end })
+AntiLeft:AddToggle("AntiGlitch", { Text = "Anti-Glitch", Tooltip = "Returns to last safe spot if teleported far", Default = false, Callback = function(v) AntiGlitch = v end })
+AntiLeft:AddToggle("AntiJail", {
+    Text = "Anti-Jail", Tooltip = "Makes jail cage non-collidable",
+    Default = false,
+    Callback = function(v)
+        AntiJail = v
+        if v and player.Character and player.Character:FindFirstChild("Jail") then canCollideObj(player.Character.Jail) end
+    end,
+})
+AntiLeft:AddToggle("AntiFreeze", { Text = "Anti-Freeze", Tooltip = "Force resets if Hielo freeze applied", Default = false, Callback = function(v) AntiFreeze = v end })
+AntiLeft:AddToggle("AntiVamp", {
+    Text = "Anti-Vamp", Tooltip = "Auto-fixes camera every frame",
+    Default = false,
+    Callback = function(v) AutoFixCam = v if v then fixPlayerState() end end,
+})
+AntiLeft:AddButton({
+    Text = "Manually Restore Camera/Inv",
+    Tooltip = "Force-fixes camera and inventory now",
+    Func = function()
+        fixPlayerState()
+        Library:Notify({ Title = "Fixed! ✅", Content = "Camera and inventory restored!", Duration = 3 })
+    end,
+})
+
+AntiRight:AddToggle("AntiFog", {
+    Text = "Anti-Fog", Tooltip = "Caps atmosphere fog density",
+    Default = false,
+    Callback = function(v)
+        AntiFog = v
+        if not v and atmosphere then atmosphere.Density = OriginalFogDensity end
+    end,
+})
+AntiRight:AddToggle("AntiBlind", { Text = "Anti-Blind", Tooltip = "Disables Blind GUI every frame", Default = false, Callback = function(v) AntiBlind = v end })
+AntiRight:AddToggle("AntiMyopic", { Text = "Anti-Myopic", Tooltip = "Disables blur every frame", Default = false, Callback = function(v) AntiMyopic = v end })
+
+-- ========================
+-- ⚙️ UI SETTINGS TAB
+-- ========================
+local UILeft  = Tabs["UI Settings"]:AddLeftGroupbox("Themes")
+local UIRight = Tabs["UI Settings"]:AddRightGroupbox("Configuration")
+
+ThemeManager:SetLibrary(Library)
+SaveManager:SetLibrary(Library)
+SaveManager:SetFolder("VexbaHub")
+ThemeManager:ApplyToGroupbox(UILeft)
+SaveManager:ApplyToGroupbox(UIRight)
+
+Library:Notify({ Title = "⚡ Vexba Hub v2", Content = "Loaded! discord.gg/3TrJgY6YUw 🚀", Duration = 5 })
